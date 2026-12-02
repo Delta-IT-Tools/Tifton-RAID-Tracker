@@ -1053,6 +1053,10 @@
   // item is still Open or In Progress (Dev) — once it has moved on to
   // Testing or later, the scoping work is clearly done.
   const SCOPING_STATUSES = ['open', 'inprogress'];
+  // An item with NO scoping date (blank, or a placeholder like "TBD") is
+  // also counted as Scoping Overdue while it's Open, In Progress (Dev) or
+  // Testing. Ready for Customer / Ready for Install never count.
+  const SCOPING_MISSING_STATUSES = ['open', 'inprogress', 'testing'];
 
   let issues = [];
   let currentAsOfDate = null;
@@ -1172,16 +1176,30 @@
     return daysBetween(issue.targetDate, todayISO());
   }
 
-  // Scoping date has passed while the item is still Open / In Progress (Dev).
+  // Scoping is overdue when either:
+  //   - the scoping date has passed while the item is still Open / In Progress (Dev), or
+  //   - there is no scoping date at all and the item is Open / In Progress (Dev) / Testing.
+  function isScopingMissing(issue) {
+    return !isIsoDate(issue.scopingDate) && SCOPING_MISSING_STATUSES.includes(issue.status);
+  }
+
   function isScopingLate(issue) {
+    if (isScopingMissing(issue)) return true;
     if (!isIsoDate(issue.scopingDate)) return false;
     if (!SCOPING_STATUSES.includes(issue.status)) return false;
     return issue.scopingDate < todayISO();
   }
 
+  // Days past the scoping date (0 for items flagged only for having no date).
   function daysScopingLate(issue) {
-    if (!isScopingLate(issue)) return 0;
+    if (!isScopingLate(issue) || !isIsoDate(issue.scopingDate)) return 0;
     return daysBetween(issue.scopingDate, todayISO());
+  }
+
+  function scopingLateLabel(issue) {
+    if (isScopingMissing(issue)) return 'SCOPING OVERDUE: NO DATE';
+    const sd = daysScopingLate(issue);
+    return `SCOPING OVERDUE: ${sd} ${dayWord(sd)}`;
   }
 
   function dayWord(n) { return n === 1 ? 'DAY' : 'DAYS'; }
@@ -1238,7 +1256,7 @@
     row.innerHTML = BOARD_STATUS_ORDER.map(s =>
       `<div class="stat ${s}"><div class="n">${counts[s]}</div><div class="l">${STATUS_LABELS[s]}</div></div>`
     ).join('')
-      + `<div class="stat scoping-stat${scopingLateFilterActive ? ' active' : ''}" id="scoping-stat" title="Click to show only items past their Hy-Tek scoping date (still Open or In Progress)"><div class="n">${scopingLateCount}</div><div class="l">Scoping Overdue</div></div>`
+      + `<div class="stat scoping-stat${scopingLateFilterActive ? ' active' : ''}" id="scoping-stat" title="Click to show items past their Hy-Tek scoping date (Open or In Progress), plus items with no scoping date (Open, In Progress or Testing)"><div class="n">${scopingLateCount}</div><div class="l">Scoping Overdue</div></div>`
       + `<div class="stat late-stat${lateFilterActive ? ' active' : ''}" id="late-stat" title="Click to show only late items (target date has passed)"><div class="n">${lateCount}</div><div class="l">Late</div></div>`
       + `<div class="stat blocker-stat${blockerActive ? ' active' : ''}" id="blocker-stat" title="Click to show only Walmart blockers"><div class="n">${blockerCount}</div><div class="l">Walmart Blockers</div></div>`;
     document.getElementById('scoping-stat').addEventListener('click', () => {
@@ -1348,7 +1366,7 @@
     return `
       <div class="card ${issue.status}${scopingLate ? ' is-scoping-late' : ''}${late ? ' is-late' : ''}" data-id="${issue.id}">
         <div class="card-top">
-          <div class="card-tag-slot card-tag-left">${late ? `<span class="late-tag">LATE: ${td} ${dayWord(td)}</span>` : ''}${scopingLate ? `<span class="scoping-late-tag">SCOPING OVERDUE: ${sd} ${dayWord(sd)}</span>` : ''}</div>
+          <div class="card-tag-slot card-tag-left">${late ? `<span class="late-tag">LATE: ${td} ${dayWord(td)}</span>` : ''}${scopingLate ? `<span class="scoping-late-tag">${scopingLateLabel(issue)}</span>` : ''}</div>
           <div class="card-tag-slot card-tag-right">${isBlocker(issue.blocker) ? `<span class="blocker-tag">Walmart blocker${issue.blocker === 'Y/N' ? ' (Y/N)' : ''}</span>` : ''}</div>
         </div>
         <div class="card-title">${issue.title}</div>
