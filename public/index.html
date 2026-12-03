@@ -1402,11 +1402,10 @@
       <div class="card ${issue.status}${noScoping ? ' is-no-scoping' : ''}${scopingLate ? ' is-scoping-late' : ''}${late ? ' is-late' : ''}" data-id="${issue.id}">
         <div class="card-top">
           <div class="card-tag-slot card-tag-left">${late ? `<span class="late-tag">LATE: ${td} ${dayWord(td)}</span>` : ''}${scopingLate ? `<span class="scoping-late-tag">${scopingLateLabel(issue)}</span>` : ''}${noScoping ? '<span class="no-scoping-tag">NO SCOPING DATE</span>' : ''}</div>
-          <div class="card-tag-slot card-tag-right">${isBlocker(issue.blocker) ? `<span class="blocker-tag">Walmart blocker${issue.blocker === 'Y/N' ? ' (Y/N)' : ''}</span>` : ''}</div>
         </div>
         <div class="card-title">${issue.title}</div>
         <div class="card-detail">${issue.detail}</div>
-        ${issue.priority ? `<div class="meta-row"><span class="priority-tag ${priorityClass}">${priorityLabel}</span></div>` : ''}
+        ${isBlocker(issue.blocker) ? `<div class="meta-row"><span class="blocker-tag">Walmart blocker${issue.blocker === 'Y/N' ? ' (Y/N)' : ''}</span></div>` : ''}
         <div class="date-row">
           <span class="scoping-tag${scopingLate ? ' scoping-tag-late' : ''}${noScoping ? ' scoping-tag-missing' : ''}" title="Scoping date — when Hy-Tek dev needs to determine and scope the issue">Scoping: <span class="${issue.scopingDate ? '' : 'date-tbd'}">${formatDateOrTbd(issue.scopingDate)}</span></span>
           <span class="target-tag${late ? ' target-tag-late' : ''}" title="Target date — when Hy-Tek will deliver the update to Delta for UAT">Target (UAT): <span class="${issue.targetDate ? '' : 'date-tbd'}">${formatDateOrTbd(issue.targetDate)}</span></span>
@@ -1414,6 +1413,7 @@
         <div class="card-footer">
           <div>
             ${issue.reportedDate ? `<div class="card-reported">Reported ${formatDate(issue.reportedDate)}</div>` : ''}
+            ${issue.priority ? `<span class="priority-tag ${priorityClass}">${priorityLabel}</span>` : ''}
           </div>
           ${issue.devops ? `<span class="devops-tag">DevOps #${issue.devops}</span>` : ''}
         </div>
