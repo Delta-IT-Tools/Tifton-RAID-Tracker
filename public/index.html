@@ -29,6 +29,8 @@
     --plum-bg: #f2ecfb;
     --forest: #2f6b3a;
     --forest-bg: #e2f0e4;
+    --berry: #8a3b6e;
+    --berry-bg: #f6e6f0;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     color: var(--ink);
     background: linear-gradient(180deg, #9AC6E2 0%, #263138 100%);
@@ -152,6 +154,13 @@
   }
   #tifton-tracker .stat.scoping-stat:hover .n, #tifton-tracker .stat.scoping-stat:hover .l { color: #cdb9f0; }
   #tifton-tracker .stat.scoping-stat.active .n, #tifton-tracker .stat.scoping-stat.active .l { color: #cdb9f0; }
+  #tifton-tracker .stat.noscoping-stat {
+    cursor: pointer;
+    border-bottom: 2px solid #e3a6cc;
+    padding-bottom: 4px;
+  }
+  #tifton-tracker .stat.noscoping-stat:hover .n, #tifton-tracker .stat.noscoping-stat:hover .l { color: #f0c2de; }
+  #tifton-tracker .stat.noscoping-stat.active .n, #tifton-tracker .stat.noscoping-stat.active .l { color: #f0c2de; }
   #tifton-tracker .stat.blocker-stat {
     cursor: pointer;
     border-bottom: 2px solid var(--rust);
@@ -190,6 +199,7 @@
   }
   #tifton-tracker .filter-chip.late-chip { color: var(--amber); background: var(--amber-bg); }
   #tifton-tracker .filter-chip.scoping-chip { color: var(--plum); background: var(--plum-bg); }
+  #tifton-tracker .filter-chip.noscoping-chip { color: var(--berry); background: var(--berry-bg); }
   #tifton-tracker .filter-chip-x {
     display: inline-flex;
     align-items: center;
@@ -490,6 +500,18 @@
     border-radius: 4px;
     white-space: nowrap;
   }
+  #tifton-tracker .no-scoping-tag {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: white;
+    background: var(--berry);
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  #tifton-tracker .card.is-no-scoping { border-left-color: var(--berry); box-shadow: inset 0 0 0 1px var(--berry-bg); }
   #tifton-tracker .card.is-scoping-late { border-left-color: var(--plum); box-shadow: inset 0 0 0 1px var(--plum-bg); }
   #tifton-tracker .card.is-late { border-left-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber-bg); }
   #tifton-tracker .meta-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
@@ -543,6 +565,11 @@
   #tifton-tracker .scoping-tag.scoping-tag-late {
     color: white;
     background: var(--plum);
+    font-weight: 700;
+  }
+  #tifton-tracker .scoping-tag.scoping-tag-missing {
+    color: white;
+    background: var(--berry);
     font-weight: 700;
   }
   #tifton-tracker .date-tbd { opacity: 0.7; font-weight: 500; }
@@ -1052,11 +1079,10 @@
   // determine and scope the issue. It only counts as overdue while the
   // item is still Open or In Progress (Dev) — once it has moved on to
   // Testing or later, the scoping work is clearly done.
-  const SCOPING_STATUSES = ['open', 'inprogress'];
-  // An item with NO scoping date (blank, or a placeholder like "TBD") is
-  // also counted as Scoping Overdue while it's Open, In Progress (Dev) or
-  // Testing. Ready for Customer / Ready for Install never count.
-  const SCOPING_MISSING_STATUSES = ['open', 'inprogress', 'testing'];
+  const SCOPING_STATUSES = ['open', 'inprogress', 'testing'];
+  // Both scoping flags (SCOPING OVERDUE and NO SCOPING DATE) apply ONLY to
+  // items in Open, In Progress (Dev) or Testing. Ready for Customer, Ready
+  // for Install, Monitoring, On Hold and Closed never get either flag.
 
   let issues = [];
   let currentAsOfDate = null;
@@ -1176,28 +1202,26 @@
     return daysBetween(issue.targetDate, todayISO());
   }
 
-  // Scoping is overdue when either:
-  //   - the scoping date has passed while the item is still Open / In Progress (Dev), or
-  //   - there is no scoping date at all and the item is Open / In Progress (Dev) / Testing.
+  // Two separate, mutually exclusive flags:
+  //   - NO SCOPING DATE: no real scoping date (blank, or a placeholder like "TBD").
+  //   - SCOPING OVERDUE: has a real scoping date, and it has passed.
   function isScopingMissing(issue) {
-    return !isIsoDate(issue.scopingDate) && SCOPING_MISSING_STATUSES.includes(issue.status);
+    return !isIsoDate(issue.scopingDate) && SCOPING_STATUSES.includes(issue.status);
   }
 
   function isScopingLate(issue) {
-    if (isScopingMissing(issue)) return true;
     if (!isIsoDate(issue.scopingDate)) return false;
     if (!SCOPING_STATUSES.includes(issue.status)) return false;
     return issue.scopingDate < todayISO();
   }
 
-  // Days past the scoping date (0 for items flagged only for having no date).
+  // Days past the scoping date.
   function daysScopingLate(issue) {
-    if (!isScopingLate(issue) || !isIsoDate(issue.scopingDate)) return 0;
+    if (!isScopingLate(issue)) return 0;
     return daysBetween(issue.scopingDate, todayISO());
   }
 
   function scopingLateLabel(issue) {
-    if (isScopingMissing(issue)) return 'SCOPING OVERDUE: NO DATE';
     const sd = daysScopingLate(issue);
     return `SCOPING OVERDUE: ${sd} ${dayWord(sd)}`;
   }
@@ -1206,6 +1230,7 @@
 
   let lateFilterActive = false;
   let scopingLateFilterActive = false;
+  let noScopingFilterActive = false;
 
   function getFiltered() {
     const status = document.getElementById('filter-status').value;
@@ -1228,6 +1253,7 @@
       if (missingFilter === 'either' && !(missingDevops || missingTarget)) return false;
       if (lateFilterActive && !isLate(i)) return false;
       if (scopingLateFilterActive && !isScopingLate(i)) return false;
+      if (noScopingFilterActive && !isScopingMissing(i)) return false;
       if (q) {
         const hay = (i.title + ' ' + i.detail + ' ' + (i.owner||'') + ' ' + (i.devops||'') + ' ' + (i.notes||'')).toLowerCase();
         if (!hay.includes(q)) return false;
@@ -1248,6 +1274,7 @@
     const blockerActive = document.getElementById('filter-blocker').value === 'Y';
     const lateCount = issues.filter(i => isLate(i) && BOARD_STATUS_ORDER.includes(i.status)).length;
     const scopingLateCount = issues.filter(isScopingLate).length;
+    const noScopingCount = issues.filter(isScopingMissing).length;
     const row = document.getElementById('stat-row');
     // Mirrors the Board view's 5 columns for a clean, consistent header —
     // Monitoring/On Hold/Closed items are still fully counted and
@@ -1256,11 +1283,16 @@
     row.innerHTML = BOARD_STATUS_ORDER.map(s =>
       `<div class="stat ${s}"><div class="n">${counts[s]}</div><div class="l">${STATUS_LABELS[s]}</div></div>`
     ).join('')
-      + `<div class="stat scoping-stat${scopingLateFilterActive ? ' active' : ''}" id="scoping-stat" title="Click to show items past their Hy-Tek scoping date (Open or In Progress), plus items with no scoping date (Open, In Progress or Testing)"><div class="n">${scopingLateCount}</div><div class="l">Scoping Overdue</div></div>`
+      + `<div class="stat scoping-stat${scopingLateFilterActive ? ' active' : ''}" id="scoping-stat" title="Click to show items past their Hy-Tek scoping date (Open, In Progress or Testing)"><div class="n">${scopingLateCount}</div><div class="l">Scoping Overdue</div></div>`
+      + `<div class="stat noscoping-stat${noScopingFilterActive ? ' active' : ''}" id="noscoping-stat" title="Click to show items with no Hy-Tek scoping date (Open, In Progress or Testing)"><div class="n">${noScopingCount}</div><div class="l">No Scoping Date</div></div>`
       + `<div class="stat late-stat${lateFilterActive ? ' active' : ''}" id="late-stat" title="Click to show only late items (target date has passed)"><div class="n">${lateCount}</div><div class="l">Late</div></div>`
       + `<div class="stat blocker-stat${blockerActive ? ' active' : ''}" id="blocker-stat" title="Click to show only Walmart blockers"><div class="n">${blockerCount}</div><div class="l">Walmart Blockers</div></div>`;
     document.getElementById('scoping-stat').addEventListener('click', () => {
       scopingLateFilterActive = !scopingLateFilterActive;
+      render();
+    });
+    document.getElementById('noscoping-stat').addEventListener('click', () => {
+      noScopingFilterActive = !noScopingFilterActive;
       render();
     });
     document.getElementById('late-stat').addEventListener('click', () => {
@@ -1311,6 +1343,7 @@
     if (missing === 'target') chips.push({ key: 'missing', label: 'Missing Target (UAT) Date' });
     if (missing === 'either') chips.push({ key: 'missing', label: 'Missing DevOps # or Target Date' });
     if (scopingLateFilterActive) chips.push({ key: 'scoping', label: 'Scoping overdue', cls: 'scoping-chip' });
+    if (noScopingFilterActive) chips.push({ key: 'noscoping', label: 'No scoping date', cls: 'noscoping-chip' });
     if (lateFilterActive) chips.push({ key: 'late', label: 'Late', cls: 'late-chip' });
     if (search.trim()) chips.push({ key: 'search', label: `Search: "${search.trim()}"` });
 
@@ -1326,6 +1359,7 @@
         else if (key === 'missing') document.getElementById('filter-missing').value = '';
         else if (key === 'late') lateFilterActive = false;
         else if (key === 'scoping') scopingLateFilterActive = false;
+        else if (key === 'noscoping') noScopingFilterActive = false;
         else if (key === 'search') document.getElementById('search').value = '';
         render();
       });
@@ -1361,19 +1395,20 @@
     const priorityLabel = priorityClass ? `${issue.priority} priority` : `Priority: ${issue.priority}`;
     const late = isLate(issue);
     const scopingLate = isScopingLate(issue);
+    const noScoping = isScopingMissing(issue);
     const sd = daysScopingLate(issue);
     const td = daysLate(issue);
     return `
-      <div class="card ${issue.status}${scopingLate ? ' is-scoping-late' : ''}${late ? ' is-late' : ''}" data-id="${issue.id}">
+      <div class="card ${issue.status}${noScoping ? ' is-no-scoping' : ''}${scopingLate ? ' is-scoping-late' : ''}${late ? ' is-late' : ''}" data-id="${issue.id}">
         <div class="card-top">
-          <div class="card-tag-slot card-tag-left">${late ? `<span class="late-tag">LATE: ${td} ${dayWord(td)}</span>` : ''}${scopingLate ? `<span class="scoping-late-tag">${scopingLateLabel(issue)}</span>` : ''}</div>
+          <div class="card-tag-slot card-tag-left">${late ? `<span class="late-tag">LATE: ${td} ${dayWord(td)}</span>` : ''}${scopingLate ? `<span class="scoping-late-tag">${scopingLateLabel(issue)}</span>` : ''}${noScoping ? '<span class="no-scoping-tag">NO SCOPING DATE</span>' : ''}</div>
           <div class="card-tag-slot card-tag-right">${isBlocker(issue.blocker) ? `<span class="blocker-tag">Walmart blocker${issue.blocker === 'Y/N' ? ' (Y/N)' : ''}</span>` : ''}</div>
         </div>
         <div class="card-title">${issue.title}</div>
         <div class="card-detail">${issue.detail}</div>
         ${issue.priority ? `<div class="meta-row"><span class="priority-tag ${priorityClass}">${priorityLabel}</span></div>` : ''}
         <div class="date-row">
-          <span class="scoping-tag${scopingLate ? ' scoping-tag-late' : ''}" title="Scoping date — when Hy-Tek dev needs to determine and scope the issue">Scoping: <span class="${issue.scopingDate ? '' : 'date-tbd'}">${formatDateOrTbd(issue.scopingDate)}</span></span>
+          <span class="scoping-tag${scopingLate ? ' scoping-tag-late' : ''}${noScoping ? ' scoping-tag-missing' : ''}" title="Scoping date — when Hy-Tek dev needs to determine and scope the issue">Scoping: <span class="${issue.scopingDate ? '' : 'date-tbd'}">${formatDateOrTbd(issue.scopingDate)}</span></span>
           <span class="target-tag${late ? ' target-tag-late' : ''}" title="Target date — when Hy-Tek will deliver the update to Delta for UAT">Target (UAT): <span class="${issue.targetDate ? '' : 'date-tbd'}">${formatDateOrTbd(issue.targetDate)}</span></span>
         </div>
         <div class="card-footer">
@@ -1406,6 +1441,7 @@
 
   function issueTableRow(i) {
     const scopingLate = isScopingLate(i);
+    const noScoping = isScopingMissing(i);
     const late = isLate(i);
     return `
       <tr data-id="${i.id}">
@@ -1417,7 +1453,7 @@
         <td>${i.priority || '—'}</td>
         <td>${isBlocker(i.blocker) ? `<span class="blocker-tag">${i.blocker}</span>` : (i.blocker || '—')}</td>
         <td>${i.reportedDate ? formatDate(i.reportedDate) : '—'}</td>
-        <td${scopingLate ? ' style="color:var(--plum);font-weight:700;"' : ''}>${i.scopingDate ? formatDate(i.scopingDate) : '—'}</td>
+        <td${scopingLate ? ' style="color:var(--plum);font-weight:700;"' : noScoping ? ' style="color:var(--berry);font-weight:700;"' : ''}>${noScoping ? `No date${i.scopingDate ? ` (${i.scopingDate})` : ''}` : (i.scopingDate ? formatDate(i.scopingDate) : '—')}</td>
         <td${late ? ' style="color:var(--rust);font-weight:700;"' : ''}>${i.targetDate ? formatDate(i.targetDate) : '—'}</td>
         <td>${i.owner || '—'}</td>
         <td><span class="status-pill ${i.status}">${STATUS_LABELS[i.status]}</span></td>
@@ -3618,7 +3654,7 @@
     const priority = i.priority ? `  |  ${i.priority} priority` : '';
     const blocker = isBlocker(i.blocker) ? `  |  WALMART BLOCKER${i.blocker === 'Y/N' ? ' (Y/N)' : ''}` : '';
     const reported = i.reportedDate ? `  |  Reported: ${formatDate(i.reportedDate)}` : '';
-    const scoping = `  |  Scoping: ${formatDateOrTbd(i.scopingDate)}${isScopingLate(i) ? ' (OVERDUE)' : ''}`;
+    const scoping = `  |  Scoping: ${formatDateOrTbd(i.scopingDate)}${isScopingLate(i) ? ' (OVERDUE)' : ''}${isScopingMissing(i) ? ' (NO SCOPING DATE)' : ''}`;
     const target = `  |  Target (UAT): ${formatDateOrTbd(i.targetDate)}${isLate(i) ? ' (LATE)' : ''}`;
     const notes = i.notes ? `\nNotes: ${i.notes}` : '';
     return `${devopsPrefix}${i.title}\n${i.detail}${owner}${priority}${blocker}${reported}${scoping}${target}${notes}`;
@@ -3636,6 +3672,7 @@
     teal: '#1f7a72', tealBg: '#daf0ee',
     plum: '#6b4fa0', plumBg: '#f2ecfb',
     forest: '#2f6b3a', forestBg: '#e2f0e4',
+    berry: '#8a3b6e', berryBg: '#f6e6f0',
   };
   const STATUS_EMAIL_COLOR = { open: 'rust', inprogress: 'amber', testing: 'steel', readycustomer: 'moss', readyinstall: 'slate', monitoring: 'plum', onhold: 'forest', closed: 'teal' };
 
@@ -3666,7 +3703,7 @@
     if (i.priority) { const pc = priorityEmailColor(i.priority); if (pc) chips.push(chip(i.priority + ' priority', pc)); }
     if (isBlocker(i.blocker)) chips.push(chip('WALMART BLOCKER' + (i.blocker === 'Y/N' ? ' (Y/N)' : ''), 'rust'));
     if (i.reportedDate) chips.push(chip('Reported: ' + formatDate(i.reportedDate), 'slate'));
-    chips.push(chip('Scoping: ' + formatDateOrTbd(i.scopingDate) + (isScopingLate(i) ? ' (OVERDUE)' : ''), 'plum'));
+    chips.push(chip('Scoping: ' + formatDateOrTbd(i.scopingDate) + (isScopingLate(i) ? ' (OVERDUE)' : '') + (isScopingMissing(i) ? ' (NO SCOPING DATE)' : ''), isScopingMissing(i) ? 'berry' : 'plum'));
     chips.push(chip('Target (UAT): ' + formatDateOrTbd(i.targetDate) + (isLate(i) ? ' (LATE)' : ''), isLate(i) ? 'rust' : 'slate'));
     return chips.join('');
   }
@@ -3705,7 +3742,7 @@
             <td style="${td}">${esc(i.priority) || '&mdash;'}</td>
             <td style="${td}${isBlocker(i.blocker) ? `color:${EMAIL_COLORS.rust};font-weight:700;` : ''}">${isBlocker(i.blocker) ? 'YES' + (i.blocker === 'Y/N' ? ' (Y/N)' : '') : (esc(i.blocker) || '&mdash;')}</td>
             <td style="${td}">${i.reportedDate ? esc(formatDate(i.reportedDate)) : '&mdash;'}</td>
-            <td style="${td}${isScopingLate(i) ? `color:${EMAIL_COLORS.plum};font-weight:700;` : ''}">${i.scopingDate ? esc(formatDate(i.scopingDate)) : '&mdash;'}</td>
+            <td style="${td}${isScopingLate(i) ? `color:${EMAIL_COLORS.plum};font-weight:700;` : isScopingMissing(i) ? `color:${EMAIL_COLORS.berry};font-weight:700;` : ''}">${isScopingMissing(i) ? 'No date' : (i.scopingDate ? esc(formatDate(i.scopingDate)) : '&mdash;')}</td>
             <td style="${td}${isLate(i) ? `color:${EMAIL_COLORS.rust};font-weight:700;` : ''}">${i.targetDate ? esc(formatDate(i.targetDate)) : '&mdash;'}</td>
             <td style="${td}">${esc(i.owner) || '&mdash;'}</td>
             <td style="padding:8px 10px;border-bottom:1px solid ${EMAIL_COLORS.line};vertical-align:top;">
